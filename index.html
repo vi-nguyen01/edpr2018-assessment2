@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Preparing for Placement · Thao Vi Nguyen · EDPR2018</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&display=swap" />
+
+<link rel="stylesheet" href="styles.css" />
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="data.js"></script>
+
+<script type="text/babel">
+
+/* ── Helpers ──────────────────────────────────────────────────────────── */
+
+function formatSegment(text, keyBase) {
+  var parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/);
+  return parts.map(function (seg, j) {
+    if (seg.length > 4 && seg.slice(0, 2) === '**' && seg.slice(-2) === '**') {
+      return <strong key={keyBase + '-' + j}>{seg.slice(2, -2)}</strong>;
+    }
+    if (seg.length > 2 && seg.charAt(0) === '*' && seg.charAt(seg.length - 1) === '*' && seg.charAt(1) !== '*') {
+      return <em key={keyBase + '-' + j}>{seg.slice(1, -1)}</em>;
+    }
+    return seg;
+  });
+}
+
+function renderProse(text) {
+  var parts = String(text).split(/\(\((.+?)\)\)/);
+  return parts.map(function (p, i) {
+    if (i % 2 === 1) {
+      return <React.Fragment key={i}>(<cite className="incite">{p}</cite>)</React.Fragment>;
+    }
+    return <React.Fragment key={i}>{formatSegment(p, i)}</React.Fragment>;
+  });
+}
+
+function shortLabel(s) {
+  return ({
+    'description':  'Description',
+    'feelings':     'Feelings',
+    'evaluation':   'Evaluation',
+    'analysis':     'Analysis',
+    'conclusion':   'Conclusion',
+    'content-1-3':  'Content 1.3',
+    'content-3-1':  'Content 3.1',
+    'context':      'Context',
+  })[s.id] || s.title;
+}
+
+function scrollToSection(id) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var top = el.getBoundingClientRect().top + window.scrollY - 24;
+  window.scrollTo({ top: top, behavior: 'smooth' });
+}
+
+/* ── Hooks ────────────────────────────────────────────────────────────── */
+
+function useScrollSpy(ids) {
+  var _s = React.useState(ids[0]);
+  var active = _s[0], setActive = _s[1];
+  React.useEffect(function () {
+    if (!ids.length) return;
+    var handler = function () {
+      var yMark = window.innerHeight * 0.34;
+      var current = ids[0];
+      for (var j = 0; j < ids.length; j++) {
+        var el = document.getElementById(ids[j]);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= yMark) current = ids[j];
+      }
+      setActive(current);
+    };
+    handler();
+    window.addEventListener('scroll', handler, { passive: true });
+    window.addEventListener('resize', handler);
+    return function () {
+      window.removeEventListener('scroll', handler);
+      window.removeEventListener('resize', handler);
+    };
+  }, [ids.join(',')]);
+  return active;
+}
+
+/* ── ReadingProgress ──────────────────────────────────────────────────── */
+
+function ReadingProgress() {
+  var _s = React.useState(0);
+  var pct = _s[0], setPct = _s[1];
+  React.useEffect(function () {
+    var handler = function () {
+      var h = document.documentElement;
+      var max = h.scrollHeight - h.clientHeight;
+      setPct(max <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / max)));
+    };
+    handler();
+    window.addEventListener('scroll', handler, { passive: true });
+    window.addEventListener('resize', handler);
+    return function () {
+      window.removeEventListener('scroll', handler);
+      window.removeEventListener('resize', handler);
+    };
+  }, []);
+  return <div className="rprog" style={{ transform: 'scaleX(' + pct + ')' }} aria-hidden="true" />;
+}
+
+/* ── NavDots (floating right side) ─────────────────────────────────────── */
+
+function NavDots({ sections, active }) {
+  return (
+    <nav className="nav-dots" aria-label="Section navigation">
+      {sections.map(function (s) {
+        var on = active === s.id;
+        var ak = s.id === 'content-1-3' ? 'cc13' : s.id === 'content-3-1' ? 'cc31' : s.id;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className={'nav-dot' + (on ? ' is-active' : '')}
+            onClick={function () { scrollToSection(s.id); }}
+            aria-label={s.num + ' — ' + shortLabel(s)}
+            style={{ '--accent': 'var(--accent-' + ak + ')', '--accent-soft': 'var(--accent-' + ak + '-soft)' }}
+          >
+            <span className="nav-dot-mark" />
+            <span className="nav-dot-tip">
+              <span className="nav-dot-tip-num">{s.num}</span>
+              <span className="nav-dot-tip-lbl">{shortLabel(s)}</span>
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/* ── ArtefactPreview (SVG placeholders) ───────────────────────────────── */
+
+function ArtefactPreview({ kind, accent }) {
+  var stroke = 'currentColor';
+  switch (kind) {
+    case 'document':
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="32" y="14" width="136" height="116" rx="3" fill="var(--surface)" stroke={stroke} strokeOpacity=".18"/>
+          <rect x="44" y="24" width="64" height="6" rx="1" fill={accent} opacity=".55"/>
+          {[40,52,64,76,88,100,112].map(function (y, i) {
+            return <rect key={i} x="44" y={y} width={i%3===0?112:i%3===1?96:104} height="3" rx="1" fill="currentColor" opacity=".22"/>;
+          })}
+          <rect x="44" y="118" width="40" height="3" rx="1" fill={accent} opacity=".6"/>
+        </svg>
+      );
+    case 'notes':
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="28" y="14" width="144" height="116" rx="2" fill="var(--surface)" stroke={stroke} strokeOpacity=".15"/>
+          {[28,42,56,70,84,98,112].map(function (y, i) {
+            return <line key={i} x1="36" x2="164" y1={y} y2={y} stroke="currentColor" strokeOpacity=".12"/>;
+          })}
+          <path d="M 40 38 q 14 -6 26 0 t 28 0 t 22 -2 t 26 4" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="1.4"/>
+          <path d="M 40 66 q 18 -4 30 0 t 30 -2 t 28 0" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="1.4"/>
+          <path d="M 40 94 q 12 -4 22 2 t 24 -2 t 30 0" fill="none" stroke={accent} strokeWidth="1.6"/>
+          <circle cx="150" cy="120" r="6" fill={accent} opacity=".25"/>
+        </svg>
+      );
+    case 'diagram':
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="20" y="32" width="44" height="28" rx="3" fill="var(--surface)" stroke="currentColor" strokeOpacity=".4"/>
+          <rect x="78" y="20" width="44" height="28" rx="3" fill={accent} opacity=".25" stroke={accent} strokeOpacity=".5"/>
+          <rect x="78" y="72" width="44" height="28" rx="3" fill="var(--surface)" stroke="currentColor" strokeOpacity=".4"/>
+          <rect x="136" y="46" width="44" height="28" rx="3" fill={accent} opacity=".18" stroke={accent} strokeOpacity=".5"/>
+          <rect x="20" y="92" width="44" height="28" rx="3" fill="var(--surface)" stroke="currentColor" strokeOpacity=".4"/>
+          <path d="M 64 46 L 78 38" stroke="currentColor" strokeOpacity=".5" markerEnd="url(#ar)"/>
+          <path d="M 122 38 L 136 56" stroke="currentColor" strokeOpacity=".5" markerEnd="url(#ar)"/>
+          <path d="M 100 48 L 100 72" stroke="currentColor" strokeOpacity=".5" markerEnd="url(#ar)"/>
+          <path d="M 64 106 L 78 92" stroke="currentColor" strokeOpacity=".5" markerEnd="url(#ar)"/>
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" fillOpacity=".5"/>
+            </marker>
+          </defs>
+        </svg>
+      );
+    case 'table':
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="20" y="20" width="160" height="100" fill="var(--surface)" stroke="currentColor" strokeOpacity=".25"/>
+          <rect x="20" y="20" width="160" height="18" fill={accent} opacity=".2"/>
+          {[38,58,78,98].map(function (y, i) {
+            return <line key={i} x1="20" x2="180" y1={y} y2={y} stroke="currentColor" strokeOpacity=".18"/>;
+          })}
+          {[60,100,140].map(function (x, i) {
+            return <line key={i} x1={x} x2={x} y1="20" y2="120" stroke="currentColor" strokeOpacity=".18"/>;
+          })}
+          {[0,1,2,3,4].map(function (r) {
+            return [0,1,2,3].map(function (c) {
+              return <rect key={r + '-' + c} x={26 + c*40} y={r===0?26:24+(r*20)} width={c===0?22:16} height="3" rx="1" fill="currentColor" opacity={r===0?.7:.28}/>;
+            });
+          })}
+        </svg>
+      );
+    case 'photo':
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="14" y="14" width="172" height="112" fill={accent} opacity=".18"/>
+          <circle cx="62" cy="74" r="22" fill={accent} opacity=".55"/>
+          <path d="M 14 126 L 64 70 L 110 100 L 150 60 L 186 126 Z" fill="currentColor" opacity=".25"/>
+          <circle cx="156" cy="36" r="10" fill="var(--surface)" opacity=".9"/>
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 200 140" className="afprev" preserveAspectRatio="xMidYMid meet">
+          <rect x="14" y="14" width="172" height="112" fill={accent} opacity=".15"/>
+        </svg>
+      );
+  }
+}
+
+/* ── Chart Components ─────────────────────────────────────────────────── */
+
+function EnrolmentChart() {
+  var data = [
+    { year: 2014, enrol: 341, lbote: 65, indig: 13 },
+    { year: 2017, enrol: 268, lbote: 68, indig: 15 },
+    { year: 2020, enrol: 234, lbote: 70, indig: 17 },
+    { year: 2024, enrol: 197, lbote: 74, indig: 15 },
+    { year: 2025, enrol: 176, lbote: 73, indig: 13 },
+  ];
+  var W = 340, H = 150, pad = { t: 14, r: 38, b: 22, l: 34 };
+  var cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
+  var xMin = 2014, xRange = 11;
+  var x = function (yr) { return pad.l + ((yr - xMin) / xRange) * cW; };
+  var yE = function (v) { return pad.t + (1 - (v - 100) / 300) * cH; };
+  var yP = function (v) { return pad.t + (1 - (v / 100)) * cH; };
+  var enrolLine = data.map(function (d) { return x(d.year) + ',' + yE(d.enrol); }).join(' ');
+  var lboteLine = data.map(function (d) { return x(d.year) + ',' + yP(d.lbote); }).join(' ');
+  var indigLine = data.map(function (d) { return x(d.year) + ',' + yP(d.indig); }).join(' ');
+  return (
+    <div className="chart-wrap">
+      <svg viewBox={'0 0 ' + W + ' ' + H} className="chart-svg">
+        {[150, 200, 250, 300, 350].map(function (v) {
+          return <line key={v} x1={pad.l} x2={W - pad.r} y1={yE(v)} y2={yE(v)} stroke="var(--line)" strokeOpacity=".4" />;
+        })}
+        <polyline points={enrolLine} fill="none" stroke="var(--accent-description)" strokeWidth="1.5" />
+        {data.map(function (d) {
+          return <circle key={'e' + d.year} cx={x(d.year)} cy={yE(d.enrol)} r="2.5" fill="var(--accent-description)" />;
+        })}
+        {data.map(function (d) {
+          return <text key={'et' + d.year} x={x(d.year)} y={yE(d.enrol) - 6} textAnchor="middle" fontSize="7.5" fill="var(--ink)" fontWeight="600">{d.enrol}</text>;
+        })}
+        <polyline points={lboteLine} fill="none" stroke="var(--accent-analysis)" strokeWidth="1.5" strokeDasharray="4,2" />
+        {data.map(function (d) {
+          return <circle key={'l' + d.year} cx={x(d.year)} cy={yP(d.lbote)} r="2.5" fill="var(--accent-analysis)" />;
+        })}
+        {data.map(function (d) {
+          return <text key={'lt' + d.year} x={x(d.year)} y={yP(d.lbote) + 11} textAnchor="middle" fontSize="7.5" fill="var(--accent-analysis)" fontWeight="600">{d.lbote + '%'}</text>;
+        })}
+        <polyline points={indigLine} fill="none" stroke="var(--accent-feelings)" strokeWidth="1.5" strokeDasharray="2,2" />
+        {data.map(function (d) {
+          return <circle key={'i' + d.year} cx={x(d.year)} cy={yP(d.indig)} r="2.5" fill="var(--accent-feelings)" />;
+        })}
+        {data.map(function (d) {
+          var offset = d.year === 2024 ? -6 : 11;
+          return <text key={'it' + d.year} x={x(d.year)} y={yP(d.indig) + offset} textAnchor="middle" fontSize="7.5" fill="var(--accent-feelings)" fontWeight="600">{d.indig + '%'}</text>;
+        })}
+        {data.map(function (d) {
+          return <text key={'x' + d.year} x={x(d.year)} y={H - pad.b + 11} textAnchor="middle" fontSize="7.5" fill="var(--sub)">{d.year}</text>;
+        })}
+        <text x={pad.l - 4} y={pad.t + 3} textAnchor="end" fontSize="7" fill="var(--accent-description)">400</text>
+        <text x={pad.l - 4} y={H - pad.b} textAnchor="end" fontSize="7" fill="var(--accent-description)">100</text>
+        <text x={W - pad.r + 4} y={pad.t + 3} textAnchor="start" fontSize="7" fill="var(--sub)">100%</text>
+        <text x={W - pad.r + 4} y={H - pad.b} textAnchor="start" fontSize="7" fill="var(--sub)">0%</text>
+      </svg>
+      <div className="chart-legend">
+        <span className="chart-key"><span className="chart-swatch" style={{background: 'var(--accent-description)'}} />Enrolment</span>
+        <span className="chart-key"><span className="chart-swatch chart-swatch--dashed" style={{background: 'var(--accent-analysis)'}} />LBOTE</span>
+        <span className="chart-key"><span className="chart-swatch chart-swatch--dashed" style={{background: 'var(--accent-feelings)'}} />Indigenous</span>
+      </div>
+    </div>
+  );
+}
+
+function AttendanceChart() {
+  var groups = [
+    { label: 'All', rate: 89, level: 62 },
+    { label: 'Indigenous', rate: 77, level: 37 },
+    { label: 'Non-Indigenous', rate: 91, level: 66 },
+  ];
+  var W = 340, H = 140, pad = { t: 14, r: 10, b: 28, l: 30 };
+  var cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
+  var groupW = cW / 3;
+  var barW = (groupW - 16) / 2;
+  var y = function (v) { return pad.t + (1 - v / 100) * cH; };
+  return (
+    <div className="chart-wrap">
+      <div className="chart-title">Attendance 2025</div>
+      <svg viewBox={'0 0 ' + W + ' ' + H} className="chart-svg">
+        {[25, 50, 75, 100].map(function (v) {
+          return (
+            <React.Fragment key={v}>
+              <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeOpacity=".4" />
+              <text x={pad.l - 3} y={y(v) + 3} textAnchor="end" fontSize="7" fill="var(--sub)">{v}%</text>
+            </React.Fragment>
+          );
+        })}
+        {groups.map(function (g, gi) {
+          var gx = pad.l + gi * groupW + groupW / 2;
+          var bx1 = gx - barW - 2;
+          var bx2 = gx + 2;
+          return (
+            <React.Fragment key={g.label}>
+              <rect x={bx1} y={y(g.rate)} width={barW} height={y(0) - y(g.rate)} fill="var(--accent-cc31)" opacity=".6" rx="1" />
+              <text x={bx1 + barW / 2} y={y(g.rate) - 3} textAnchor="middle" fontSize="7" fill="var(--ink)" fontWeight="600">{g.rate}%</text>
+              <rect x={bx2} y={y(g.level)} width={barW} height={y(0) - y(g.level)} fill="var(--accent-evaluation)" opacity=".6" rx="1" />
+              <text x={bx2 + barW / 2} y={y(g.level) - 3} textAnchor="middle" fontSize="7" fill="var(--ink)" fontWeight="600">{g.level}%</text>
+              <text x={gx} y={H - pad.b + 11} textAnchor="middle" fontSize="7.5" fill="var(--sub)">{g.label}</text>
+            </React.Fragment>
+          );
+        })}
+      </svg>
+      <div className="chart-legend">
+        <span className="chart-key"><span className="chart-swatch" style={{background: 'var(--accent-cc31)'}} />Attendance rate</span>
+        <span className="chart-key"><span className="chart-swatch" style={{background: 'var(--accent-evaluation)'}} />Attending 90%+</span>
+      </div>
+    </div>
+  );
+}
+
+function SeaChart() {
+  var school = [69, 20, 9, 2];
+  var national = [25, 25, 25, 25];
+  var labels = ['Bottom', 'Lower-mid', 'Upper-mid', 'Top'];
+  var colors = ['var(--accent-description)', 'var(--accent-feelings)', 'var(--accent-evaluation)', 'var(--accent-analysis)'];
+  var W = 340, H = 80, pad = { t: 10, r: 10, b: 30, l: 10 };
+  var barH = 16;
+  var barW = W - pad.l - pad.r;
+  var drawBar = function (data, yPos, label) {
+    var cumX = pad.l;
+    return (
+      <React.Fragment>
+        <text x={pad.l} y={yPos - 3} fontSize="7.5" fill="var(--sub)" fontWeight="600">{label}</text>
+        {data.map(function (pct, i) {
+          var w = (pct / 100) * barW;
+          var sx = cumX;
+          cumX += w;
+          return (
+            <React.Fragment key={i}>
+              <rect x={sx} y={yPos} width={w} height={barH} fill={colors[i]} opacity=".6" />
+              {pct >= 8 && <text x={sx + w / 2} y={yPos + barH / 2 + 3} textAnchor="middle" fontSize="7" fill="var(--ink)" fontWeight="600">{pct}%</text>}
+            </React.Fragment>
+          );
+        })}
+      </React.Fragment>
+    );
+  };
+  return (
+    <div className="chart-wrap">
+      <div className="chart-title">Socio-Educational Advantage (SEA) Distribution</div>
+      <svg viewBox={'0 0 ' + W + ' ' + H} className="chart-svg">
+        {drawBar(school, pad.t, 'School')}
+        {drawBar(national, pad.t + barH + 14, 'National')}
+      </svg>
+      <div className="chart-legend">
+        {labels.map(function (l, i) {
+          return <span key={l} className="chart-key"><span className="chart-swatch" style={{background: colors[i]}} />{l}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+function NaplanChart() {
+  var domains = ['Reading', 'Writing', 'Spelling', 'Grammar', 'Numeracy'];
+  var years = [
+    { year: 2023, scores: [349, 375, 342, 340, 355], color: 'var(--accent-evaluation)' },
+    { year: 2024, scores: [319, 348, 329, 328, 347], color: 'var(--accent-feelings)' },
+    { year: 2025, scores: [342, 378, 344, 351, 348], color: 'var(--accent-analysis)' },
+  ];
+  var W = 340, H = 160, pad = { t: 16, r: 10, b: 32, l: 30 };
+  var cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
+  var groupW = cW / 5;
+  var barW = (groupW - 8) / 3;
+  var yMin = 290, yMax = 390;
+  var y = function (v) { return pad.t + (1 - (v - yMin) / (yMax - yMin)) * cH; };
+  return (
+    <div className="chart-wrap">
+      <div className="chart-title">NAPLAN Year 3 (2023–2025)</div>
+      <svg viewBox={'0 0 ' + W + ' ' + H} className="chart-svg">
+        {[300, 340, 380].map(function (v) {
+          return (
+            <React.Fragment key={v}>
+              <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeOpacity=".4" />
+              <text x={pad.l - 3} y={y(v) + 3} textAnchor="end" fontSize="7" fill="var(--sub)">{v}</text>
+            </React.Fragment>
+          );
+        })}
+        {domains.map(function (dom, di) {
+          var gx = pad.l + di * groupW + groupW / 2;
+          return (
+            <React.Fragment key={dom}>
+              {years.map(function (yr, yi) {
+                var bx = gx - (barW * 1.5 + 2) + yi * (barW + 2);
+                var bh = y(yMin) - y(yr.scores[di]);
+                var by = y(yr.scores[di]);
+                return (
+                  <React.Fragment key={yr.year}>
+                    <rect x={bx} y={by} width={barW} height={bh} fill={yr.color} opacity=".65" rx="1" />
+                    <text x={bx + barW / 2} y={by - 3} textAnchor="middle" fontSize="6" fill="var(--ink)" fontWeight="600">{yr.scores[di]}</text>
+                  </React.Fragment>
+                );
+              })}
+              <text x={gx} y={H - pad.b + 10} textAnchor="middle" fontSize="7.5" fill="var(--sub)">{dom}</text>
+            </React.Fragment>
+          );
+        })}
+      </svg>
+      <div className="chart-legend">
+        {years.map(function (yr) {
+          return <span key={yr.year} className="chart-key"><span className="chart-swatch" style={{background: yr.color}} />{yr.year}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ── Visual Artefacts ─────────────────────────────────────────────────── */
+
+function RoutineCard() {
+  var steps = [
+    { icon: '🛑', label: 'STOP', desc: 'Stop current work' },
+    { icon: '🪑', label: 'PUSH', desc: 'Push in your chair' },
+    { icon: '🚶', label: 'WALK', desc: 'Walk quietly to blue table' },
+    { icon: '✅', label: 'SIT', desc: 'Sit in named seat, ready bodies' },
+  ];
+  return (
+    <div className="routine-card">
+      <div className="routine-header">Small-Group Transition Routine</div>
+      <div className="routine-steps">
+        {steps.map(function (s, i) {
+          return (
+            <React.Fragment key={i}>
+              <div className="routine-step">
+                <span className="routine-icon">{s.icon}</span>
+                <span className="routine-label">{s.label}</span>
+                <span className="routine-desc">{s.desc}</span>
+              </div>
+              {i < steps.length - 1 && <span className="routine-arrow">→</span>}
+            </React.Fragment>
+          );
+        })}
+      </div>
+      <div className="routine-footer">Icons only, no text. Laminated card at the group table.</div>
+    </div>
+  );
+}
+
+function GradualReleaseVisual() {
+  var rounds = [
+    { num: '1', level: 'Maximum', who: 'Teacher leads', pct: 100 },
+    { num: '2', level: 'Reduced', who: 'Teacher observes', pct: 66 },
+    { num: '3', level: 'Minimal', who: 'Teacher monitors', pct: 33 },
+    { num: '4', level: 'Independent', who: 'Students lead', pct: 10 },
+  ];
+  return (
+    <div className="gr-visual">
+      <div className="gr-header">
+        <span className="gr-label-left">Teacher support</span>
+        <span className="gr-label-right">Student independence</span>
+      </div>
+      <div className="gr-bars">
+        {rounds.map(function (r) {
+          return (
+            <div key={r.num} className="gr-row">
+              <span className="gr-round">R{r.num}</span>
+              <div className="gr-track">
+                <div className="gr-fill gr-fill--teacher" style={{ width: r.pct + '%' }} />
+                <div className="gr-fill gr-fill--student" style={{ width: (100 - r.pct) + '%' }} />
+              </div>
+              <span className="gr-who">{r.who}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TeachingPlanVisual() {
+  var steps = [
+    { num: '1', phase: 'Introduce', desc: 'Explain what and why', role: 'Teacher' },
+    { num: '2', phase: 'Model', desc: 'Walk through steps, narrating', role: 'I do' },
+    { num: '3', phase: 'Practise', desc: 'Students try with prompts', role: 'We do' },
+    { num: '4', phase: 'Independent', desc: 'Students complete alone', role: 'You do' },
+    { num: '5', phase: 'Reinforce', desc: 'Specific praise each session', role: 'Ongoing' },
+  ];
+  return (
+    <div className="tp-visual">
+      {steps.map(function (s) {
+        return (
+          <div key={s.num} className="tp-step">
+            <span className="tp-num">{s.num}</span>
+            <div className="tp-body">
+              <span className="tp-phase">{s.phase}</span>
+              <span className="tp-desc">{s.desc}</span>
+            </div>
+            <span className="tp-role">{s.role}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── ArtefactCard (museum style) ──────────────────────────────────────── */
+
+function ArtefactCard({ artefact, accent, index }) {
+  var ref = artefact.ref, title = artefact.title, caption = artefact.caption, content = artefact.content;
+  var hasContent = content && (content.text || content.table);
+  var visual = null;
+  if (ref === 'A12') visual = React.createElement(EnrolmentChart);
+  if (ref === 'A12b') visual = React.createElement(SeaChart);
+  if (ref === 'A12c') visual = React.createElement(AttendanceChart);
+  if (ref === 'A13N') visual = React.createElement(NaplanChart);
+  if (ref === 'A14') visual = React.createElement(GradualReleaseVisual);
+  return (
+    <figure className="art art--editorial">
+      <figcaption className="art-cap">
+        <span className="art-figline">
+          <span className="art-ref">{'Fig. ' + ref}</span>
+          <span className="art-figdot" aria-hidden="true">&middot;</span>
+          <span className="art-title">{title}</span>
+        </span>
+        {caption && <span className="art-caption">{caption}</span>}
+      </figcaption>
+      {visual && <div className="art-visual">{visual}</div>}
+      {!visual && hasContent && (
+        <div className="art-content">
+          {content.text && <p className="art-content-text">{renderProse(content.text)}</p>}
+          {content.table && <WorkbookTable table={content.table} />}
+        </div>
+      )}
+    </figure>
+  );
+}
+
+/* ── VideoEmbed ───────────────────────────────────────────────────────── */
+
+function VideoEmbed({ video }) {
+  if (!video) return null;
+  if (video.youtube) {
+    return (
+      <div className="vid">
+        <div className="vid-yt-wrap">
+          <iframe
+            className="vid-yt"
+            src={'https://www.youtube.com/embed/' + video.youtube}
+            title={video.label}
+            frameBorder="0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+        {video.subtitle && <p className="vid-sub">{video.subtitle}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="vid" role="img" aria-label={'Video placeholder: ' + video.label}>
+      <div className="vid-frame">
+        <button className="vid-play" type="button" aria-label="Play reflection clip">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M 8 5 L 19 12 L 8 19 Z" fill="currentColor" />
+          </svg>
+        </button>
+        <div className="vid-meta">
+          <span className="vid-label">{video.label}</span>
+          <span className="vid-dur">{video.duration}</span>
+        </div>
+        <div className="vid-tag" aria-hidden="true">
+          <span className="vid-dot" /> Recording placeholder
+        </div>
+      </div>
+      {video.subtitle && <p className="vid-sub">{video.subtitle}</p>}
+    </div>
+  );
+}
+
+/* ── PullQuote ────────────────────────────────────────────────────────── */
+
+function PullQuote({ children }) {
+  return (
+    <blockquote className="pullq">
+      <span aria-hidden="true" className="pullq-mark">&ldquo;</span>
+      <p>{children}</p>
+    </blockquote>
+  );
+}
+
+/* ── Workbook rendering ───────────────────────────────────────────────
+   Table cells use dangerouslySetInnerHTML for static, developer-controlled
+   content (bold/italic in workbook data). No user input reaches these cells. */
+
+function WorkbookTable({ table }) {
+  return (
+    <div className="wb-table-wrap">
+      <table className="wb-table">
+        <thead>
+          <tr>{table.headers.map(function (h, i) {
+            return <th key={i} dangerouslySetInnerHTML={{ __html: h }} />;
+          })}</tr>
+        </thead>
+        <tbody>
+          {table.rows.map(function (row, ri) {
+            return (
+              <tr key={ri}>{row.map(function (cell, ci) {
+                return <td key={ci} dangerouslySetInnerHTML={{ __html: cell }} />;
+              })}</tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function WorkbookEntry({ entry }) {
+  return (
+    <div className="wb-entry">
+      <div className="wb-label">{entry.label}</div>
+      {entry.text && <p className="wb-text">{renderProse(entry.text)}</p>}
+      {entry.table && <WorkbookTable table={entry.table} />}
+    </div>
+  );
+}
+
+function WorkbookSection({ workbook }) {
+  if (!workbook || !workbook.length) return null;
+  return workbook.map(function (wb, wi) {
+    return (
+      <div key={wi} className="wb">
+        <div className="wb-hd">
+          <span>Workbook</span>
+          <span className="wb-hd-title">{wb.title}</span>
+        </div>
+        <div className="wb-entries">
+          {wb.entries.map(function (entry, ei) {
+            return <WorkbookEntry key={ei} entry={entry} />;
+          })}
+        </div>
+      </div>
+    );
+  });
+}
+
+/* ── SectionHeader ────────────────────────────────────────────────────── */
+
+function SectionHeader({ section }) {
+  var num = section.num, eyebrow = section.eyebrow, title = section.title,
+      subtitle = section.subtitle, epigraph = section.epigraph, mode = section.mode;
+  return (
+    <header className="sec-hd">
+      <div className="sec-meta">
+        <span className="sec-num">{num}</span>
+        <span className="sec-eyebrow">{eyebrow}</span>
+        {mode === 'video' && <span className="sec-mode-badge">&#9658; Video section</span>}
+      </div>
+      <h2 className="sec-title">{title}</h2>
+      {subtitle && <p className="sec-sub">{subtitle}</p>}
+      {epigraph && <p className="sec-epi">&mdash; {epigraph}</p>}
+    </header>
+  );
+}
+
+/* ── Section (8 varied layouts) ───────────────────────────────────────── */
+
+function Section({ section, idx }) {
+  var id = section.id, body = section.body, artefacts = section.artefacts,
+      video = section.video, weight = section.weight;
+  var accentKey = id === 'content-1-3' ? 'cc13' : id === 'content-3-1' ? 'cc31' : id;
+  var accentVar = 'var(--accent-' + accentKey + ')';
+  var accentSoftVar = 'var(--accent-' + accentKey + '-soft)';
+
+  var flavour = 'uniform';
+  if (weight === 'heavy') flavour = 'analysis';
+  else if (id === 'description') flavour = 'split';
+  else if (id === 'feelings') flavour = 'duet';
+  else if (id === 'evaluation') flavour = 'swot';
+  else if (id === 'conclusion') flavour = 'plan';
+  else if (id === 'content-1-3') flavour = 'staircase';
+  else if (id === 'content-3-1') flavour = 'cards';
+  else if (id === 'context') flavour = 'context';
+
+  return (
+    <section
+      id={id}
+      className={'sec sec--' + flavour}
+      style={{ '--accent-this': accentVar, '--accent-this-soft': accentSoftVar, '--accent': accentVar, '--accent-soft': accentSoftVar, '--accent-ink': accentVar }}
+    >
+      {(flavour === 'split' || flavour === 'duet') ? (
+        <React.Fragment>
+          <div className="sec-meta-bar">
+            <span className="sec-num">{section.num}</span>
+            <span className="sec-eyebrow">{section.eyebrow}</span>
+            {section.mode === 'video' && <span className="sec-mode-badge">&#9658; Video section</span>}
+          </div>
+          <div className="lay-split">
+            <div>
+              <h2 className="sec-title">{section.title}</h2>
+              {section.subtitle && <p className="sec-sub">{section.subtitle}</p>}
+              {section.epigraph && <p className="sec-epi">&mdash; {section.epigraph}</p>}
+              <div className="prose">
+                {body.map(function (p, i) { return <p key={i}>{renderProse(p)}</p>; })}
+                {flavour !== 'duet' && <VideoEmbed video={video} />}
+              </div>
+            </div>
+            <aside className="art-stack">
+              {flavour !== 'duet' && artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+              {flavour === 'duet' && <VideoEmbed video={video} />}
+            </aside>
+          </div>
+          {flavour === 'duet' && artefacts.length > 0 && (
+            <div className="art-full-width">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </div>
+          )}
+        </React.Fragment>
+      ) : (
+        <SectionHeader section={section} />
+      )}
+
+      <div className="sec-body">
+
+        {flavour === 'split' && null}
+
+        {flavour === 'duet' && null}
+
+        {flavour === 'swot' && (
+          <div className="lay-split">
+            <div className="prose">
+              {body.map(function (p, i) { return <p key={i}>{renderProse(p)}</p>; })}
+              <div className="swot-grid">
+                {[
+                  ['Strengths',     'S', 'PROFILE process produced genuine insight: Owen\'s barrier is cognitive, not social. Theory shift reshaped scaffolding design.'],
+                  ['Weaknesses',    'W', 'Tendency to hyperfixate on details. Scripting and over-preparation risks rigidity in the classroom.'],
+                  ['Opportunities', 'O', 'The gap between preparation and practice is where professional judgement develops. Placement experience sharpens evaluation.'],
+                  ['Threats',       'T', 'Detailed scaffolding design may be difficult to sustain under real classroom time pressure.'],
+                ].map(function (item) {
+                  var lbl = item[0], k = item[1], text = item[2];
+                  return (
+                    <div key={k} className="swot-cell">
+                      <span className="swot-k">{k}</span>
+                      <span className="swot-lbl">{lbl}</span>
+                      <p className="swot-body">{text}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <VideoEmbed video={video} />
+            </div>
+            <aside className="art-stack">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </aside>
+          </div>
+        )}
+
+        {flavour === 'analysis' && (
+          <div className="lay-split">
+            <div className="prose">
+              <p>{renderProse(body[0])}</p>
+              <PullQuote>Preparation designed to manage complexity becomes a source of overload when perfectionism takes hold. What changed was not the quality of my planning but my willingness to let go of the script.</PullQuote>
+              <p>{renderProse(body[1])}</p>
+              <p>{renderProse(body[2])}</p>
+              <VideoEmbed video={video} />
+            </div>
+            <aside className="art-stack">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </aside>
+          </div>
+        )}
+
+        {flavour === 'plan' && (
+          <div className="lay-split">
+            <div>
+              <VideoEmbed video={video} />
+            </div>
+            <div>
+              <div className="prose">
+                <p>{renderProse(body[0])}</p>
+              </div>
+              <ol className="action-list">
+                <li>
+                  <span className="action-num">01</span>
+                  <div className="action-body">
+                    <span className="action-when">Focus outward, not inward</span>
+                    <p>{renderProse(body[1])}</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="action-num">02</span>
+                  <div className="action-body">
+                    <span className="action-when">Establish relationships first</span>
+                    <p>{renderProse(body[2])}</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+        )}
+
+        {flavour === 'staircase' && (
+          <div className="lay-split">
+            <div className="prose">
+              {body.map(function (p, i) { return <p key={i}>{renderProse(p)}</p>; })}
+              <div className="staircase">
+                <div className="stair stair--1"><span>I do</span><em>Teacher think-aloud models all 4 prompt cards using Archie's worry</em></div>
+                <div className="stair stair--2"><span>We do</span><em>Students follow prompt cards; teacher fades support across 4 rounds</em></div>
+                <div className="stair stair--3"><span>You do</span><em>Formative bridge: exit ticket checks transfer to independent format</em></div>
+              </div>
+              <VideoEmbed video={video} />
+            </div>
+            <aside className="art-stack">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </aside>
+          </div>
+        )}
+
+        {flavour === 'cards' && (
+          <div className="lay-split">
+            <div className="prose">
+              {body.map(function (p, i) { return <p key={i}>{renderProse(p)}</p>; })}
+            </div>
+            <aside className="art-stack">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </aside>
+          </div>
+        )}
+
+        {flavour === 'context' && (
+          <React.Fragment>
+            <div className="lay-split">
+              <div className="prose">
+                {body.map(function (p, i) { return <p key={i}>{renderProse(p)}</p>; })}
+              </div>
+              <aside className="context-side">
+                <div className="data-card">
+                  <h4>Dryandra Primary School (2025)</h4>
+                  <dl>
+                    <div><dt>Location</dt><dd>Mirrabooka, WA</dd></div>
+                    <div><dt>Sector</dt><dd>Government Primary (K&ndash;6)</dd></div>
+                    <div><dt>Enrolment</dt><dd>176 (down from 341 in 2014)</dd></div>
+                    <div><dt>ICSEA</dt><dd>883 (8th percentile)</dd></div>
+                    <div><dt>SEA Bottom Qtr</dt><dd>69%</dd></div>
+                    <div><dt>LBOTE</dt><dd>73% (up from 65% in 2014)</dd></div>
+                    <div><dt>Indigenous</dt><dd>13%</dd></div>
+                    <div><dt>Attendance</dt><dd>89% (Indigenous 77%)</dd></div>
+                  </dl>
+                  <span className="data-src">
+                    Source: <cite className="incite">(ACARA, n.d.)</cite>
+                  </span>
+                </div>
+              </aside>
+            </div>
+            <div className="context-charts">
+              {artefacts.map(function (a, i) {
+                return <ArtefactCard key={a.ref} artefact={a} accent={accentVar} index={idx + i} />;
+              })}
+            </div>
+          </React.Fragment>
+        )}
+
+        <WorkbookSection workbook={section.workbook} />
+
+      </div>
+    </section>
+  );
+}
+
+/* ── Hero ──────────────────────────────────────────────────────────────── */
+
+function Hero() {
+  var s = window.STUDENT;
+  return (
+    <header className="hero" id="top">
+      <div className="hero-grid">
+        <div className="hero-left">
+          <div className="hero-stamp">
+            <span className="hero-stamp-l1">{s.institution}</span>
+            <span className="hero-stamp-l2">{s.unitCode} &middot; {s.unitName}</span>
+            <span className="hero-stamp-l3">{s.assessment}</span>
+          </div>
+
+          <h1 className="hero-title">
+            <span className="hero-title-pre">A reflective digital story</span>
+            <span className="hero-title-main">{s.title}</span>
+          </h1>
+
+          <p className="hero-sub">{s.subtitle}</p>
+
+          <div className="hero-lesson">
+            <span className="hero-lesson-eye">Lesson topic</span>
+            <p className="hero-lesson-text">{s.lessonTopic}</p>
+          </div>
+
+          <div className="hero-byline">
+            <div className="hero-byline-block">
+              <span className="hero-byline-eye">Author</span>
+              <span className="hero-byline-name">{s.name}</span>
+              <span className="hero-byline-sub">Student ID {s.studentId}</span>
+            </div>
+            <div className="hero-byline-block">
+              <span className="hero-byline-eye">Submitted</span>
+              <span className="hero-byline-name">24 May 2026</span>
+              <span className="hero-byline-sub">Module 2 &middot; Year 3 English</span>
+            </div>
+            <div className="hero-byline-block">
+              <span className="hero-byline-eye">Framework</span>
+              <span className="hero-byline-name">Gibbs&rsquo; Reflective Cycle</span>
+              <span className="hero-byline-sub">Eight sections, one journey</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div className="hero-divider" aria-hidden="true">
+        <span /><span /><span />
+      </div>
+    </header>
+  );
+}
+
+/* ── References ───────────────────────────────────────────────────────── */
+
+function References() {
+  return (
+    <section className="refs" id="references" aria-label="References">
+      <header className="refs-hd">
+        <h2 className="refs-title">References</h2>
+      </header>
+      <ol className="refs-list">
+        {window.REFERENCES.map(function (item, i) {
+          var key = item[0], pre = item[1], italic = item[2], post = item[3];
+          var urlMatch = post.match(/(https?:\/\/[^\s]+)/);
+          var postText = urlMatch ? post.replace(urlMatch[1], '') : post;
+          return (
+            <li key={key} id={'ref-' + key}>
+              <span className="refs-num">{String(i+1).padStart(2,'0')}</span>
+              <span className="refs-entry">
+                {pre}<em>{italic}</em>{postText}
+                {urlMatch && <a href={urlMatch[1]} target="_blank" rel="noopener noreferrer" className="refs-url">{urlMatch[1]}</a>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────── */
+
+function Footer() {
+  var s = window.STUDENT;
+  return (
+    <footer className="footer">
+      <div className="footer-inner">
+        <div className="footer-block">
+          <span className="footer-eye">Submission</span>
+          <span className="footer-line">{s.unitCode} &middot; {s.unitName}</span>
+          <span className="footer-line">{s.assessment}</span>
+          <span className="footer-line">{s.submitted}</span>
+        </div>
+        <div className="footer-block">
+          <span className="footer-eye">Author</span>
+          <span className="footer-line">{s.name}</span>
+          <span className="footer-line">Student ID {s.studentId}</span>
+        </div>
+        <div className="footer-block">
+          <span className="footer-eye">Institution</span>
+          <span className="footer-line">Curtin University</span>
+          <span className="footer-line">School of Education</span>
+          <span className="footer-line">Kent Street, Bentley WA 6102</span>
+        </div>
+      </div>
+      <div className="footer-meta">
+        <span>&copy; 2026 {s.name}. Submitted for assessment.</span>
+        <a href="#top" className="footer-top">Back to top &uarr;</a>
+      </div>
+    </footer>
+  );
+}
+
+/* ── App ──────────────────────────────────────────────────────────────── */
+
+function App() {
+  var ids = window.SECTIONS.map(function (s) { return s.id; });
+  var active = useScrollSpy(ids);
+
+  return (
+    <div className="page">
+      <ReadingProgress />
+      <NavDots sections={window.SECTIONS} active={active} />
+      <main className="canvas">
+        <Hero />
+        {window.SECTIONS.map(function (s, i) {
+          return <Section key={s.id} section={s} idx={i} />;
+        })}
+        <References />
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+/* ── Render ────────────────────────────────────────────────────────────── */
+var root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+
+</script>
+</body>
+</html>
